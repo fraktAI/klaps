@@ -43,8 +43,10 @@ const TABS = [
   { id: 'mine', label: 'Moje', icon: 'bookmark' },
   { id: 'settings', label: 'Ustawienia', icon: 'sliders' },
 ];
-const state = { f: { kind: 'all', country: 'all', year: 'all', genre: 'all', providers: [] }, catalog: null, items: [], byKey: new Map(), tab: 'upcoming', provider: 'all', mine: false, q: '', error: false, openedInApp: false, rendered: false };
+const state = { channel: LS.get('klaps.channel', 'all'), f: { kind: 'all', country: 'all', year: 'all', genre: 'all', providers: [] }, catalog: null, items: [], byKey: new Map(), tab: 'upcoming', provider: 'all', mine: false, q: '', error: false, openedInApp: false, rendered: false };
 let follows = LS.get('klaps.follows', {});
+const isCinema = (ev) => ev.type === 'kino';
+const CHANNELS = [['all', 'Wszystko'], ['vod', 'VOD'], ['kino', 'Kino']];
 let savedViews = LS.get('klaps.views', []);
 let installPrompt = null;
 
@@ -152,7 +154,7 @@ function heroHtml(row, mine) {
 /* ---------- widoki ---------- */
 function providerCounts() {
   const m = new Map();
-  for (const it of state.items) if ((it.events || []).some((e) => e.date >= todayISO())) for (const p of it.providers || []) m.set(p, (m.get(p) || 0) + 1);
+  for (const it of state.items) if ((it.events || []).some((e) => e.date >= todayISO() && !isCinema(e))) for (const p of it.providers || []) m.set(p, (m.get(p) || 0) + 1);
   return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([p]) => p);
 }
 
@@ -160,20 +162,23 @@ function viewUpcoming() {
   const today = todayISO();
   let rows = allRows();
   if (state.mine) rows = rows.filter((r) => isFollowed(r.it.key));
-  if (state.provider !== 'all') rows = rows.filter((r) => r.it.providers?.includes(state.provider));
+  if (state.channel === 'kino') rows = rows.filter((r) => isCinema(r.ev));
+  else if (state.channel === 'vod') rows = rows.filter((r) => !isCinema(r.ev));
+  if (state.provider !== 'all' && state.channel !== 'kino') rows = rows.filter((r) => r.it.providers?.includes(state.provider));
 
   const pills = providerCounts().map((p) => `<button class="pill" data-provider="${esc(p)}" aria-pressed="${state.provider === p}"><i style="background:${provColor(p)}"></i>${esc(p)}</button>`).join('');
   const head = `<header class="page-head"><div><h1>Premiery</h1><p class="sub">${esc(F.wd.format(at(today)))}, ${esc(F.full.format(at(today)))}</p></div></header>
     ${state.catalog.sample ? '<p class="banner">To dane przykładowe. Prawdziwe pojawią się po pierwszym uruchomieniu Action w repozytorium.</p>' : ''}
+    <div class="seg seg-full" role="group" aria-label="Gdzie premiera">${CHANNELS.map(([id, l]) => `<button data-channel="${id}" aria-pressed="${state.channel === id}">${l}</button>`).join('')}</div>
     <div class="filters" role="group" aria-label="Filtry">
-      <button class="pill" data-mine aria-pressed="${state.mine}">Tylko obserwowane</button><span class="pill-sep"></span>
-      <button class="pill" data-provider="all" aria-pressed="${state.provider === 'all'}">Wszystkie serwisy</button>${pills}
+      <button class="pill" data-mine aria-pressed="${state.mine}">Tylko obserwowane</button>${state.channel === 'kino' ? '' : `<span class="pill-sep"></span>
+      <button class="pill" data-provider="all" aria-pressed="${state.provider === 'all'}">Wszystkie serwisy</button>${pills}`}
     </div>`;
 
   if (!rows.length) {
     const msg = state.mine
       ? ['Nic nie czeka na premierę', 'Żaden z obserwowanych tytułów nie ma zapowiedzianego odcinka. Znajdź serial i włącz dzwonek.']
-      : ['Brak premier w tym filtrze', 'Zmień serwis albo pokaż wszystkie tytuły.'];
+      : [state.channel === 'kino' ? 'Brak premier kinowych' : 'Brak premier w tym filtrze', 'Zmień filtry albo pokaż wszystkie tytuły.'];
     return `<section class="page enter">${head}<div class="empty"><h2>${msg[0]}</h2><p>${msg[1]}</p>${state.mine ? '<button class="btn" data-go="search">Szukaj seriali</button>' : '<button class="btn ghost" data-reset>Wyczyść filtry</button>'}</div></section>`;
   }
 
@@ -453,16 +458,17 @@ function go(tab) { location.hash = `#/${tab}`; }
 
 /* ---------- zdarzenia ---------- */
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-open],[data-follow],[data-close],[data-provider],[data-mine],[data-go],[data-reset],[data-retry],[data-refresh],[data-theme-set],[data-push],[data-install],[data-kind],[data-fprov],[data-fclear],[data-fsave],[data-view],[data-viewdel]');
+  const t = e.target.closest('[data-open],[data-follow],[data-close],[data-provider],[data-channel],[data-mine],[data-go],[data-reset],[data-retry],[data-refresh],[data-theme-set],[data-push],[data-install],[data-kind],[data-fprov],[data-fclear],[data-fsave],[data-view],[data-viewdel]');
   if (!t) { if (e.target === sheet) history.length > 1 && state.openedInApp ? history.back() : (location.hash = `#/${state.tab}`); return; }
   const d = t.dataset;
   if ('open' in d) { state.openedInApp = true; location.hash = `#/item/${d.open}`; }
   else if ('follow' in d) toggleFollow(d.follow);
   else if ('close' in d) { state.openedInApp ? history.back() : (location.hash = `#/${state.tab}`); }
   else if ('provider' in d) { state.provider = d.provider; render(); }
+  else if ('channel' in d) { state.channel = d.channel; LS.set('klaps.channel', d.channel); render(); }
   else if ('mine' in d) { state.mine = !state.mine; render(); }
   else if ('go' in d) go(d.go);
-  else if ('reset' in d) { state.provider = 'all'; state.mine = false; render(); }
+  else if ('reset' in d) { state.provider = 'all'; state.mine = false; state.channel = 'all'; LS.set('klaps.channel', 'all'); render(); }
   else if ('retry' in d) { $('#view').innerHTML = skeleton(); await load(true); render(); }
   else if ('refresh' in d) { t.textContent = 'Odświeżam…'; await load(true); render(); toast(state.error ? 'Nie udało się odświeżyć' : 'Dane odświeżone'); }
   else if ('themeSet' in d) { applyTheme(d.themeSet); render(); }

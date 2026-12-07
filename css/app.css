@@ -244,3 +244,5 @@ body:has(.sheet.open) .toast.show { translate: -50% 0; }
 .vchip button + button { padding: 0 10px 0 4px; color: var(--muted); display: grid; place-items: center; }
 .vchip svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; }
 @media (max-width: 400px) { .selrow { grid-template-columns: 1fr 1fr; } .selrow .sel:last-child { grid-column: 1 / -1; } }
+
+.seg-full { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0 0 14px; }

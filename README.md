@@ -19,6 +19,10 @@ PWA hostowana na GitHub Pages. Dane z TMDB (aktualizowane raz dziennie przez Git
 7. *Actions → „Dane, powiadomienia i wdrożenie" → Run workflow*. Po minucie strona działa pod adresem z kroku 3.
 8. Na telefonie otwórz stronę i dodaj do ekranu głównego (iPhone: Udostępnij → Do ekranu początkowego — push na iOS działa tylko w ten sposób).
 
+## Kino / VOD
+
+Na liście premier przełącznik „Wszystko / VOD / Kino” (zapamiętywany w telefonie). VOD obejmuje odcinki seriali i cyfrowe premiery filmów, Kino — premiery kinowe w Polsce. Wybór „Kino” ukrywa filtry serwisów.
+
 ## Wyszukiwanie
 
 Zakładka „Szukaj” ma filtry: rodzaj (filmy/seriale), kraj produkcji, rok, gatunek i serwisy (kilka naraz), połączone z wyszukiwaniem po tytule. Kombinację można zapisać jako widok (np. „Seriale, Polska, 2026, HBO Max + SkyShowtime”). Rok dla serialu to rok pierwszej premiery.
