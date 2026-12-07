@@ -19,7 +19,7 @@ const oldCatalog = await readJson('data/catalog.json', null);
 
 const REGION = cfg.region || 'PL';
 const today = todayISO();
-const from = addDays(today, -1);
+const from = cfg.sinceDate || addDays(today, -1); // początek okna: zdarzenia od tej daty (także już po premierze)
 const to = addDays(today, cfg.windowDays ?? 120);
 const providerIds = (cfg.providerIds || []).join('|');
 const aliases = cfg.providerAliases || {};
@@ -82,28 +82,44 @@ for (const s of watch.search || []) {
   (kind === 'tv' ? tvIds : movieIds).add(hit.id);
 }
 
-const provTv = { watch_region: REGION, with_watch_providers: providerIds, with_watch_monetization_types: 'flatrate', sort_by: 'popularity.desc' };
+const base = { sort_by: 'popularity.desc', without_genres: cfg.withoutGenres };
 const airing = { 'air_date.gte': from, 'air_date.lte': to };
+const provTv = { ...base, watch_region: REGION, with_watch_providers: providerIds, with_watch_monetization_types: 'flatrate' };
+const add = (set) => (ids) => ids.forEach((i) => set.add(i));
+const addTv = add(tvIds);
+const addMovie = add(movieIds);
 
-(await discover('tv', { with_origin_country: 'PL', sort_by: 'popularity.desc', ...airing }, pages.polishTvAiring ?? 3)).forEach((i) => tvIds.add(i));
-(await discover('tv', { with_origin_country: 'PL', sort_by: 'popularity.desc' }, pages.polishTv ?? 3)).forEach((i) => tvIds.add(i));
+// 1) polskie seriale (najpierw, żeby nigdy nie wypadły przez limit)
+addTv(await discover('tv', { ...base, with_origin_country: 'PL', 'first_air_date.gte': from }, pages.polishTvNew ?? 15));
+addTv(await discover('tv', { ...base, with_origin_country: 'PL', ...airing }, pages.polishTvAiring ?? 30));
+addTv(await discover('tv', { ...base, with_origin_country: 'PL' }, pages.polishTv ?? 15));
+// 2) polskie filmy
+const movieWindow = { region: REGION, 'release_date.gte': from, 'release_date.lte': to, with_release_type: '2|3|4|5', sort_by: 'popularity.desc' };
+addMovie(await discover('movie', { ...movieWindow, with_original_language: 'pl' }, pages.moviesPolish ?? 25));
+addMovie(await discover('movie', { ...movieWindow, with_origin_country: 'PL' }, pages.moviesPolishCountry ?? 15));
+// 3) reszta świata w serwisach z listy
 if (providerIds) {
-  (await discover('tv', { ...provTv, ...airing }, pages.providersTvAiring ?? 3)).forEach((i) => tvIds.add(i));
-  (await discover('tv', provTv, pages.providersTv ?? 5)).forEach((i) => tvIds.add(i));
+  addTv(await discover('tv', { ...provTv, ...airing }, pages.providersTvAiring ?? 10));
+  addTv(await discover('tv', provTv, pages.providersTv ?? 10));
 }
-const movieWindow = { region: REGION, 'release_date.gte': from, 'release_date.lte': to, with_release_type: '3|4', sort_by: 'popularity.desc' };
-(await discover('movie', movieWindow, pages.moviesPremieres ?? 2)).forEach((i) => movieIds.add(i));
-(await discover('movie', { ...movieWindow, with_original_language: 'pl' }, pages.moviesPolish ?? 2)).forEach((i) => movieIds.add(i));
+addMovie(await discover('movie', movieWindow, pages.moviesPremieres ?? 10));
 
 const max = cfg.maxItems ?? 500;
-const tvList = [...tvIds].slice(0, Math.round(max * 0.8));
+const tvList = [...tvIds].slice(0, Math.round(max * (cfg.tvShare ?? 0.7)));
 const movieList = [...movieIds].slice(0, max - tvList.length);
 console.log(`Do pobrania: ${tvList.length} seriali, ${movieList.length} filmów (okno ${from} → ${to})`);
 
 // ---------- pomocnicze ----------
 const provNames = (r) => [...new Set((r?.flatrate || []).map((p) => aliases[p.provider_name] || p.provider_name))];
-const trunc = (s = '', n = 420) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const trunc = (s = '', n = 300) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const inWindow = (d) => d && d >= from && d <= to;
+
+// Ogranicza liczbę zdarzeń na tytuł (np. seriale codzienne): najnowsze z przeszłości + najbliższe przyszłe.
+function capEvents(evs) {
+  const past = evs.filter((e) => e.date < today);
+  const up = evs.filter((e) => e.date >= today);
+  return [...past.slice(-(cfg.maxPastEvents ?? 60)), ...up.slice(0, cfg.maxUpcomingEvents ?? 40)];
+}
 
 function groupEpisodes(raw) {
   // raw: [{date, season, ep, name, total}] → wydarzenia zgrupowane po (sezon, data)
@@ -175,7 +191,7 @@ async function buildTv(id) {
     status: d.status,
     network: d.networks?.[0]?.name,
     providers: provNames(d['watch/providers']?.results?.[REGION]),
-    events: groupEpisodes(raw),
+    events: capEvents(groupEpisodes(raw)),
   };
 }
 
@@ -215,8 +231,9 @@ async function buildMovie(id) {
 }
 
 // ---------- budowa katalogu ----------
-const tvItems = await pmap(tvList, buildTv);
-const movieItems = await pmap(movieList, buildMovie);
+const conc = cfg.concurrency ?? 6;
+const tvItems = await pmap(tvList, buildTv, conc);
+const movieItems = await pmap(movieList, buildMovie, conc);
 let items = [...tvItems, ...movieItems].filter(Boolean);
 
 // override'y dostawców

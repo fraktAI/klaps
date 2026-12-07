@@ -43,7 +43,7 @@ const TABS = [
   { id: 'mine', label: 'Moje', icon: 'bookmark' },
   { id: 'settings', label: 'Ustawienia', icon: 'sliders' },
 ];
-const state = { channel: LS.get('klaps.channel', 'all'), f: { kind: 'all', country: 'all', year: 'all', genre: 'all', providers: [] }, catalog: null, items: [], byKey: new Map(), tab: 'upcoming', provider: 'all', mine: false, q: '', error: false, openedInApp: false, rendered: false };
+const state = { when: LS.get('klaps.when', 'upcoming'), channel: LS.get('klaps.channel', 'all'), f: { kind: 'all', country: 'all', year: 'all', genre: 'all', providers: [] }, catalog: null, items: [], byKey: new Map(), tab: 'upcoming', provider: 'all', mine: false, q: '', error: false, openedInApp: false, rendered: false };
 let follows = LS.get('klaps.follows', {});
 const isCinema = (ev) => ev.type === 'kino';
 const CHANNELS = [['all', 'Wszystko'], ['vod', 'VOD'], ['kino', 'Kino']];
@@ -73,13 +73,15 @@ async function load(force = false) {
   }
 }
 
-function allRows() {
+function allRows(past = false) {
   const today = todayISO();
   const out = [];
-  for (const it of state.items) for (const ev of it.events || []) if (ev.date >= today) out.push({ it, ev });
-  out.sort((a, b) => a.ev.date.localeCompare(b.ev.date) || a.it.title.localeCompare(b.it.title, 'pl'));
+  for (const it of state.items) for (const ev of it.events || []) if (past ? ev.date < today : ev.date >= today) out.push({ it, ev });
+  const dir = past ? -1 : 1;
+  out.sort((a, b) => dir * a.ev.date.localeCompare(b.ev.date) || a.it.title.localeCompare(b.it.title, 'pl'));
   return out;
 }
+const lastEvent = (it) => [...(it.events || [])].reverse().find((e) => e.date < todayISO());
 const nextEvent = (it) => (it.events || []).find((e) => e.date >= todayISO());
 const isFollowed = (key) => Boolean(follows[key]);
 
@@ -121,7 +123,8 @@ function cardHtml({ it, ev }) {
 
 function tileHtml(it) {
   const ev = nextEvent(it);
-  const sub = ev ? `${F.dm.format(at(ev.date))} · ${eventLabel(ev)}` : it.year || '';
+  const le = ev ? null : lastEvent(it);
+  const sub = ev ? `${F.dm.format(at(ev.date))} · ${eventLabel(ev)}` : le ? `Było ${F.dm.format(at(le.date))}` : it.year || '';
   return `<div class="tile">
     <button class="tile-main" data-open="${it.key}">${posterHtml(it, 'w342')}<h3>${esc(it.title)}</h3><p class="ep">${esc(sub)}</p></button>
     ${bellHtml(it.key, it.title)}
@@ -160,7 +163,8 @@ function providerCounts() {
 
 function viewUpcoming() {
   const today = todayISO();
-  let rows = allRows();
+  const past = state.when === 'past';
+  let rows = allRows(past);
   if (state.mine) rows = rows.filter((r) => isFollowed(r.it.key));
   if (state.channel === 'kino') rows = rows.filter((r) => isCinema(r.ev));
   else if (state.channel === 'vod') rows = rows.filter((r) => !isCinema(r.ev));
@@ -169,6 +173,7 @@ function viewUpcoming() {
   const pills = providerCounts().map((p) => `<button class="pill" data-provider="${esc(p)}" aria-pressed="${state.provider === p}"><i style="background:${provColor(p)}"></i>${esc(p)}</button>`).join('');
   const head = `<header class="page-head"><div><h1>Premiery</h1><p class="sub">${esc(F.wd.format(at(today)))}, ${esc(F.full.format(at(today)))}</p></div></header>
     ${state.catalog.sample ? '<p class="banner">To dane przykładowe. Prawdziwe pojawią się po pierwszym uruchomieniu Action w repozytorium.</p>' : ''}
+    <div class="seg seg-full" role="group" aria-label="Kiedy">${[['upcoming', 'Nadchodzące'], ['past', 'Już po premierze']].map(([id, l]) => `<button data-when="${id}" aria-pressed="${state.when === id}">${l}</button>`).join('')}</div>
     <div class="seg seg-full" role="group" aria-label="Gdzie premiera">${CHANNELS.map(([id, l]) => `<button data-channel="${id}" aria-pressed="${state.channel === id}">${l}</button>`).join('')}</div>
     <div class="filters" role="group" aria-label="Filtry">
       <button class="pill" data-mine aria-pressed="${state.mine}">Tylko obserwowane</button>${state.channel === 'kino' ? '' : `<span class="pill-sep"></span>
@@ -177,29 +182,30 @@ function viewUpcoming() {
 
   if (!rows.length) {
     const msg = state.mine
-      ? ['Nic nie czeka na premierę', 'Żaden z obserwowanych tytułów nie ma zapowiedzianego odcinka. Znajdź serial i włącz dzwonek.']
-      : [state.channel === 'kino' ? 'Brak premier kinowych' : 'Brak premier w tym filtrze', 'Zmień filtry albo pokaż wszystkie tytuły.'];
+      ? [past ? 'Brak premier z tego okresu' : 'Nic nie czeka na premierę', past ? 'Żaden z obserwowanych tytułów nie miał premiery od początku danych.' : 'Żaden z obserwowanych tytułów nie ma zapowiedzianego odcinka. Znajdź serial i włącz dzwonek.']
+      : [state.channel === 'kino' ? 'Brak premier kinowych' : past ? 'Brak minionych premier w tym filtrze' : 'Brak premier w tym filtrze', 'Zmień filtry albo pokaż wszystkie tytuły.'];
     return `<section class="page enter">${head}<div class="empty"><h2>${msg[0]}</h2><p>${msg[1]}</p>${state.mine ? '<button class="btn" data-go="search">Szukaj seriali</button>' : '<button class="btn ghost" data-reset>Wyczyść filtry</button>'}</div></section>`;
   }
 
   const hero = rows.find((r) => isFollowed(r.it.key));
   const heroRow = hero || rows[0];
   const groups = new Map();
-  for (const r of rows.slice(0, 160)) { if (!groups.has(r.ev.date)) groups.set(r.ev.date, []); groups.get(r.ev.date).push(r); }
+  for (const r of rows.slice(0, past ? 400 : 160)) { if (!groups.has(r.ev.date)) groups.set(r.ev.date, []); groups.get(r.ev.date).push(r); }
 
   let lastMonth = '';
   const days = [...groups.entries()].map(([date, list]) => {
+    const n = daysBetween(today, date);
     const month = F.month.format(at(date));
-    const mh = month !== lastMonth && daysBetween(today, date) > 0 ? `<p class="month">${esc(month)}</p>` : '';
-    if (daysBetween(today, date) > 0) lastMonth = month; else lastMonth = F.month.format(at(today));
+    const mh = month !== lastMonth && (past || n > 0) ? `<p class="month">${esc(month)}</p>` : '';
+    lastMonth = past || n > 0 ? month : F.month.format(at(today));
     const isToday = date === today;
-    const wd = isToday ? 'dziś' : daysBetween(today, date) === 1 ? 'jutro' : F.wds.format(at(date)).replace('.', '');
+    const wd = isToday ? 'dziś' : n === 1 ? 'jutro' : n === -1 ? 'wczoraj' : F.wds.format(at(date)).replace('.', '');
     return `${mh}<section class="day${isToday ? ' today' : ''}" aria-label="${esc(F.wd.format(at(date)))}, ${esc(F.full.format(at(date)))}">
       <div class="day-rail"><div><div class="day-num">${F.day.format(at(date))}</div><div class="day-wd">${esc(wd)}</div></div></div>
       <div class="day-list">${list.map(cardHtml).join('')}</div></section>`;
   }).join('');
 
-  return `<section class="page enter">${head}${heroHtml(heroRow, Boolean(hero))}${days}</section>`;
+  return `<section class="page enter">${head}${past ? '' : heroHtml(heroRow, Boolean(hero))}${days}</section>`;
 }
 
 function viewSearch() {
@@ -383,6 +389,10 @@ function openSheet(key) {
   const list = evs.length
     ? `<h3>Nadchodzące</h3><ul class="evlist">${evs.map((e) => { const n = daysBetween(today, e.date); const rel = n === 0 ? 'dziś' : n === 1 ? 'jutro' : `za ${plDays(n)}`; return `<li><time datetime="${e.date}">${esc(F.dm.format(at(e.date)))}</time><span>${esc(eventLabel(e))}${e.name ? `<small>${esc(e.name)}</small>` : ''}<small>${esc(F.wd.format(at(e.date)))}, ${rel}</small></span></li>`; }).join('')}</ul>`
     : '<h3>Nadchodzące</h3><p class="lead" style="margin:0">Brak zapowiedzianych premier. Sprawdź ponownie po następnej aktualizacji danych.</p>';
+  const pastEvs = (it.events || []).filter((e) => e.date < today).slice(-8).reverse();
+  const pastList = pastEvs.length
+    ? `<h3>Już po premierze</h3><ul class="evlist">${pastEvs.map((e) => `<li><time datetime="${e.date}">${esc(F.dm.format(at(e.date)))}</time><span>${esc(eventLabel(e))}${e.name ? `<small>${esc(e.name)}</small>` : ''}<small>${esc(F.wd.format(at(e.date)))}, ${esc(F.full.format(at(e.date)))} ${esc(at(e.date).getUTCFullYear())}</small></span></li>`).join('')}</ul>`
+    : '';
   const on = isFollowed(key);
   sheet.innerHTML = `<div class="sheet-panel" role="dialog" aria-modal="true" aria-label="${esc(it.title)}">
     <div class="sheet-hero" style="--h:${hue(it.title)}">${img}<button class="close" data-close aria-label="Zamknij">${svg('close')}</button>
@@ -390,7 +400,7 @@ function openSheet(key) {
     <div class="sheet-body"><div class="chips">${chipsHtml(it, evs[0])}</div>
       ${it.overview ? `<p class="lead">${esc(it.overview)}</p>` : ''}
       <button class="btn ${on ? 'ghost' : ''}" data-follow="${key}" data-sheet-btn>${on ? 'Obserwujesz — dotknij, by przestać' : 'Obserwuj i dostawaj powiadomienia'}</button>
-      ${list}</div></div>`;
+      ${list}${pastList}</div></div>`;
   sheet.hidden = false;
   document.body.classList.add('lock');
   requestAnimationFrame(() => { sheet.classList.add('open'); $('.close', sheet)?.focus({ preventScroll: true }); });
@@ -458,13 +468,14 @@ function go(tab) { location.hash = `#/${tab}`; }
 
 /* ---------- zdarzenia ---------- */
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-open],[data-follow],[data-close],[data-provider],[data-channel],[data-mine],[data-go],[data-reset],[data-retry],[data-refresh],[data-theme-set],[data-push],[data-install],[data-kind],[data-fprov],[data-fclear],[data-fsave],[data-view],[data-viewdel]');
+  const t = e.target.closest('[data-open],[data-follow],[data-close],[data-provider],[data-channel],[data-when],[data-mine],[data-go],[data-reset],[data-retry],[data-refresh],[data-theme-set],[data-push],[data-install],[data-kind],[data-fprov],[data-fclear],[data-fsave],[data-view],[data-viewdel]');
   if (!t) { if (e.target === sheet) history.length > 1 && state.openedInApp ? history.back() : (location.hash = `#/${state.tab}`); return; }
   const d = t.dataset;
   if ('open' in d) { state.openedInApp = true; location.hash = `#/item/${d.open}`; }
   else if ('follow' in d) toggleFollow(d.follow);
   else if ('close' in d) { state.openedInApp ? history.back() : (location.hash = `#/${state.tab}`); }
   else if ('provider' in d) { state.provider = d.provider; render(); }
+  else if ('when' in d) { state.when = d.when; LS.set('klaps.when', d.when); render(); }
   else if ('channel' in d) { state.channel = d.channel; LS.set('klaps.channel', d.channel); render(); }
   else if ('mine' in d) { state.mine = !state.mine; render(); }
   else if ('go' in d) go(d.go);

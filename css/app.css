@@ -246,3 +246,4 @@ body:has(.sheet.open) .toast.show { translate: -50% 0; }
 @media (max-width: 400px) { .selrow { grid-template-columns: 1fr 1fr; } .selrow .sel:last-child { grid-column: 1 / -1; } }
 
 .seg-full { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0 0 14px; }
+.seg-full + .seg-full { margin-top: -4px; }
