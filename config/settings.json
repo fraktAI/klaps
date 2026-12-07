@@ -1,0 +1,19 @@
+{
+  "region": "PL",
+  "windowDays": 120,
+  "maxItems": 500,
+  "pages": { "polishTv": 3, "polishTvAiring": 3, "providersTv": 5, "providersTvAiring": 3, "moviesPremieres": 2, "moviesPolish": 2 },
+  "providerIds": [8, 119, 337, 350, 381, 1773, 1899],
+  "providerIdsNote": "Sprawdź aktualne ID poleceniem: npm run providers (8=Netflix, 119=Prime Video, 337=Disney+, 350=Apple TV+, 381=Canal+, 1773=SkyShowtime, 1899=Max/HBO Max). Dodaj Player, Polsat Box Go itd. po sprawdzeniu ID.",
+  "providerAliases": {
+    "Max": "HBO Max",
+    "Max Amazon Channel": "HBO Max",
+    "Disney Plus": "Disney+",
+    "Amazon Prime Video": "Prime Video",
+    "Apple TV Plus": "Apple TV+",
+    "Apple TV": "Apple TV+",
+    "Canal+ Online": "Canal+",
+    "Canal+ Premium": "Canal+"
+  },
+  "notify": { "daysBefore": [0] }
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "_example": "Ręczna poprawka daty odcinka. key: s<ID serialu> lub m<ID filmu>. Usuń to pole i podmień wartości.",
+    "key": "s0",
+    "season": 1,
+    "episode": 1,
+    "date": "2099-01-01",
+    "note": "Przykład — nic nie robi, bo serial s0 nie istnieje"
+  }
+]

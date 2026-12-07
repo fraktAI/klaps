@@ -1,0 +1,8 @@
+{
+  "_info": "Tytuły, które mają być w katalogu zawsze (nawet gdy nie trafią do list popularnych). Dodaj ID z TMDB albo nazwę do wyszukania. Po commicie Action odświeży dane.",
+  "tv": [],
+  "movies": [],
+  "search": [
+    { "q": "Rojst", "kind": "tv" }
+  ]
+}

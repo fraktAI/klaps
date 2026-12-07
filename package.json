@@ -1,0 +1,12 @@
+{
+  "name": "klaps",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "node scripts/fetch-data.mjs",
+    "notify": "node scripts/notify.mjs",
+    "providers": "node scripts/list-providers.mjs",
+    "sample": "node scripts/make-sample.mjs",
+    "serve": "python3 -m http.server 8080"
+  }
+}
