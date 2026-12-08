@@ -84,6 +84,9 @@ for (const s of watch.search || []) {
 
 const base = { sort_by: 'popularity.desc', without_genres: cfg.withoutGenres };
 const airing = { 'air_date.gte': from, 'air_date.lte': to };
+// klucze tytułów z watchlist.json (po rozwiązaniu nazw) — używane do kalendarza „moje.ics”
+const watchKeys = [...[...tvIds].map((i) => `s${i}`), ...[...movieIds].map((i) => `m${i}`)];
+
 const provTv = { ...base, watch_region: REGION, with_watch_providers: providerIds, with_watch_monetization_types: 'flatrate' };
 const add = (set) => (ids) => ids.forEach((i) => set.add(i));
 const addTv = add(tvIds);
@@ -257,3 +260,4 @@ const catalog = {
 };
 await mkdir('data', { recursive: true });
 await writeFile('data/catalog.json', JSON.stringify(catalog));
+await writeFile('data/watch-keys.json', JSON.stringify({ keys: watchKeys }));

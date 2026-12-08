@@ -1,5 +1,6 @@
 import { APP_NAME, DATA_URL } from '../app-config.js';
 import * as push from './push.js';
+import { buildIcs } from './ics.js';
 import { tagKey, eventLabel, todayISO, daysBetween, plDays } from './util.js';
 
 /* ---------- pomocnicze ---------- */
@@ -43,7 +44,7 @@ const TABS = [
   { id: 'mine', label: 'Moje', icon: 'bookmark' },
   { id: 'settings', label: 'Ustawienia', icon: 'sliders' },
 ];
-const state = { when: LS.get('klaps.when', 'upcoming'), channel: LS.get('klaps.channel', 'all'), f: { kind: 'all', country: 'all', year: 'all', genre: 'all', providers: [] }, catalog: null, items: [], byKey: new Map(), tab: 'upcoming', provider: 'all', mine: false, q: '', error: false, openedInApp: false, rendered: false };
+const state = { mkind: 'all', when: LS.get('klaps.when', 'upcoming'), channel: LS.get('klaps.channel', 'all'), f: { kind: 'all', country: 'all', year: 'all', genre: 'all', providers: [] }, catalog: null, items: [], byKey: new Map(), tab: 'upcoming', provider: 'all', mine: false, q: '', error: false, openedInApp: false, rendered: false };
 let follows = LS.get('klaps.follows', {});
 const isCinema = (ev) => ev.type === 'kino';
 const CHANNELS = [['all', 'Wszystko'], ['vod', 'VOD'], ['kino', 'Kino']];
@@ -81,6 +82,9 @@ function allRows(past = false) {
   out.sort((a, b) => dir * a.ev.date.localeCompare(b.ev.date) || a.it.title.localeCompare(b.it.title, 'pl'));
   return out;
 }
+const feedUrl = (name) => `webcal://${location.host}${new URL('./', location.href).pathname}ics/${name}.ics`;
+const fmtDate = (d) => (d.slice(0, 4) === todayISO().slice(0, 4) ? F.dm.format(at(d)) : `${F.dm.format(at(d))} ${d.slice(0, 4)}`);
+const snapItem = (key, f) => ({ key, kind: f.kind, id: f.id, title: f.title, poster: f.poster || undefined, providers: [], events: [], genres: [] });
 const lastEvent = (it) => [...(it.events || [])].reverse().find((e) => e.date < todayISO());
 const nextEvent = (it) => (it.events || []).find((e) => e.date >= todayISO());
 const isFollowed = (key) => Boolean(follows[key]);
@@ -301,15 +305,28 @@ function viewMine() {
   if (!entries.length) {
     return `<section class="page enter">${head}<div class="empty"><h2>Jeszcze nic nie obserwujesz</h2><p>Włącz dzwonek przy serialu, a dostaniesz powiadomienie w dniu premiery odcinka.</p><button class="btn" data-go="search">Szukaj seriali</button></div></section>`;
   }
-  const withNext = entries.map((e) => ({ ...e, ev: e.it && nextEvent(e.it) }));
-  withNext.sort((a, b) => (a.ev ? 0 : 1) - (b.ev ? 0 : 1) || (a.ev?.date || '').localeCompare(b.ev?.date || '') || a.f.title.localeCompare(b.f.title, 'pl'));
-  const cards = withNext.map(({ key, f, it, ev }) => {
-    const item = it || { key, kind: f.kind, id: f.id, title: f.title, poster: f.poster, providers: [] };
-    const line = ev ? `<b>${esc(F.dm.format(at(ev.date)))}</b> · ${esc(eventLabel(ev))}` : 'Brak zapowiedzianych odcinków';
-    return `<article class="card"><button class="card-main" data-open="${key}">${posterHtml(item)}
-      <div class="meta"><h3>${esc(item.title)}</h3><p class="ep">${line}</p>${ev ? `<div class="chips">${chipsHtml(item, ev)}</div>` : ''}</div></button>${bellHtml(key, item.title)}</article>`;
-  }).join('');
-  return `<section class="page enter">${head}<div class="day-list" style="padding:0">${cards}</div></section>`;
+  const kinds = new Set(entries.map((e) => e.f.kind));
+  const kindSeg = kinds.size > 1
+    ? `<div class="seg seg-full" role="group" aria-label="Rodzaj">${[['all', 'Wszystko'], ['tv', 'Seriale'], ['movie', 'Filmy']].map(([id, l]) => `<button data-mkind="${id}" aria-pressed="${state.mkind === id}">${l}</button>`).join('')}</div>`
+    : '';
+  const rows = entries
+    .filter((e) => state.mkind === 'all' || e.f.kind === state.mkind)
+    .map(({ key, f, it }) => ({ key, item: it || snapItem(key, f), missing: !it, next: it && nextEvent(it), last: it && lastEvent(it) }));
+
+  const byTitle = (a, b) => a.item.title.localeCompare(b.item.title, 'pl');
+  const upcoming = rows.filter((r) => r.next).sort((a, b) => a.next.date.localeCompare(b.next.date) || byTitle(a, b));
+  const done = rows.filter((r) => !r.next && r.last).sort((a, b) => b.last.date.localeCompare(a.last.date) || byTitle(a, b));
+  const none = rows.filter((r) => !r.next && !r.last).sort(byTitle);
+
+  const card = (r, line) => `<article class="card"><button class="card-main" data-open="${r.key}">${posterHtml(r.item)}
+    <div class="meta"><h3>${esc(r.item.title)}</h3><p class="ep">${line}</p>${r.missing ? '' : `<div class="chips">${chipsHtml(r.item, r.next || r.last)}</div>`}</div></button>${bellHtml(r.key, r.item.title)}</article>`;
+  const section = (title, list, line) => (list.length ? `<h2 class="h2">${title} (${list.length})</h2><div class="day-list" style="padding:0 0 26px">${list.map((r) => card(r, line(r))).join('')}</div>` : '');
+
+  return `<section class="page enter">${head}${kindSeg}
+    ${section('Nadchodzące', upcoming, (r) => `<b>${esc(fmtDate(r.next.date))}</b> · ${esc(eventLabel(r.next))}`)}
+    ${section('Po premierze', done, (r) => `Ostatnio <b>${esc(fmtDate(r.last.date))}</b> · ${esc(eventLabel(r.last))}`)}
+    ${section('Bez dat w katalogu', none, (r) => (r.missing ? 'Poza katalogiem — dotknij, by dodać' : 'Brak zapowiedzi ani minionych premier'))}
+  </section>`;
 }
 
 function catalogEditUrl() {
@@ -325,11 +342,20 @@ function viewSettings() {
   return `<section class="page enter"><header class="page-head"><div><h1>Ustawienia</h1><p class="sub">${esc(APP_NAME)}</p></div></header>
     <div class="group"><h2>Powiadomienia</h2><div id="push-slot"><p>Sprawdzam…</p></div></div>
     <div class="group"><h2>Wygląd</h2><div class="seg" role="group" aria-label="Motyw">${seg('auto', 'Auto')}${seg('light', 'Jasny')}${seg('dark', 'Ciemny')}</div></div>
+    <div class="group"><h2>Kalendarz</h2>
+      <p>Subskrybuj kalendarz, a daty premier będą aktualizować się same. Kalendarz „Moje” zawiera tytuły z pliku <b>watchlist.json</b>.</p>
+      <div class="row"><a class="btn ghost sm" href="${feedUrl('moje')}">Subskrybuj: Moje</a><a class="btn ghost sm" href="${feedUrl('polskie')}">Subskrybuj: Polskie premiery</a></div>
+      <div class="row"><button class="btn ghost sm" data-ics-file>Plik .ics z obserwowanych</button><button class="btn ghost sm" data-copy-watch>Skopiuj do watchlist</button></div>
+      <p class="legal">„Skopiuj do watchlist” kopiuje ID obserwowanych tytułów. Wklej je w <b>watchlist.json</b> (pola tv i movies) — trafią do kalendarza „Moje” i zawsze zostaną w katalogu.</p></div>
+    <div class="group"><h2>Kopia obserwowanych</h2>
+      <p>Obserwujesz ${Object.keys(follows).length}. Lista jest zapisana tylko w tej przeglądarce — kod pozwala przenieść ją na inny telefon albo odtworzyć po wyczyszczeniu danych.</p>
+      <div class="row"><button class="btn ghost sm" data-export>Skopiuj kod</button><button class="btn ghost sm" data-import-open>Wczytaj kod</button></div>
+      <div id="code-box" hidden><textarea id="code" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Wklej kod zaczynający się od klaps1:"></textarea><div class="row"><button class="btn sm" data-import-run>Wczytaj listę</button></div></div></div>
     <div class="group"><h2>Dane</h2>
       <p>Ostatnia aktualizacja: ${esc(gen)}. Dane odświeżają się raz dziennie.</p>
       <div class="row"><button class="btn ghost sm" data-refresh>Odśwież teraz</button><a class="btn ghost sm" href="${esc(catalogEditUrl())}" target="_blank" rel="noopener">Dodaj tytuł do katalogu</a></div></div>
     <div class="group" id="install-group" ${installPrompt ? '' : 'hidden'}><h2>Aplikacja</h2><p>Zainstaluj Klaps na ekranie głównym, żeby działał jak zwykła aplikacja.</p><div class="row"><button class="btn sm" data-install>Zainstaluj</button></div></div>
-    <p class="legal">Dane o serialach i filmach: TMDB. Informacje o dostępności w serwisach: JustWatch (przez TMDB). Ta aplikacja korzysta z API TMDB, ale nie jest przez nie wspierana ani certyfikowana. Daty premier w Polsce mogą różnić się od zapowiedzi serwisów — sprawdzaj w aplikacji platformy.</p>
+    <p class="legal"><a class="tmdb-link" href="https://www.themoviedb.org" target="_blank" rel="noopener"><img class="tmdb-logo" src="https://www.themoviedb.org/assets/v4/logos/v2/blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg" alt="TMDB" onerror="this.replaceWith(document.createTextNode('TMDB'))"></a> Dane o serialach i filmach: TMDB. Informacje o dostępności w serwisach: <a href="https://www.justwatch.com" target="_blank" rel="noopener">JustWatch</a> (przez TMDB). Ta aplikacja korzysta z API TMDB, ale nie jest przez nie wspierana ani certyfikowana. Daty premier w Polsce mogą różnić się od zapowiedzi serwisów — sprawdzaj w aplikacji platformy.</p>
   </section>`;
 }
 
@@ -344,9 +370,9 @@ async function renderPushSlot() {
     unsupported: '<p>Ta przeglądarka nie obsługuje powiadomień push.</p>',
     error: '<p>Nie udało się połączyć z OneSignal. Sprawdź internet i spróbuj ponownie.</p>',
     denied: '<p>Powiadomienia są zablokowane. Odblokuj je w ustawieniach przeglądarki dla tej strony.</p>',
-    default: `<p>Dostaniesz powiadomienie w dniu premiery odcinka obserwowanego serialu.</p>${btn('on', 'Włącz powiadomienia')}`,
+    default: `<p>Dostaniesz przypomnienie dzień wcześniej i w dniu premiery oraz informację o zmianie daty lub nowym sezonie.</p>${btn('on', 'Włącz powiadomienia')}`,
     off: `<p>Powiadomienia są wyłączone.</p>${btn('on', 'Włącz powiadomienia')}`,
-    on: `<p>Włączone. Dostaniesz powiadomienie w dniu premiery obserwowanych tytułów.</p>${btn('off', 'Wyłącz', 'ghost')}`,
+    on: `<p>Włączone. Przypomnienia o premierach obserwowanych tytułów przychodzą rano, a w niedzielę wieczorem podsumowanie tygodnia.</p>${btn('off', 'Wyłącz', 'ghost')}`,
   };
   el.innerHTML = map[st] || map.error;
 }
@@ -380,7 +406,9 @@ function render() {
 /* ---------- szuflada ze szczegółami ---------- */
 const sheet = $('#sheet');
 function openSheet(key) {
-  const it = state.byKey.get(key);
+  let it = state.byKey.get(key);
+  const missing = !it && Boolean(follows[key]);
+  if (missing) it = snapItem(key, follows[key]);
   if (!it) { toast('Tego tytułu nie ma już w katalogu'); history.replaceState(null, '', `#/${state.tab}`); return; }
   const today = todayISO();
   const evs = (it.events || []).filter((e) => e.date >= today);
@@ -397,10 +425,12 @@ function openSheet(key) {
   sheet.innerHTML = `<div class="sheet-panel" role="dialog" aria-modal="true" aria-label="${esc(it.title)}">
     <div class="sheet-hero" style="--h:${hue(it.title)}">${img}<button class="close" data-close aria-label="Zamknij">${svg('close')}</button>
       <div><h2>${esc(it.title)}</h2><p class="sub">${esc(meta)}</p></div></div>
-    <div class="sheet-body"><div class="chips">${chipsHtml(it, evs[0])}</div>
+    <div class="sheet-body">${missing ? '' : `<div class="chips">${chipsHtml(it, evs[0])}</div>`}
+      ${missing ? `<p class="lead">Tego tytułu nie ma teraz w katalogu danych. Dopisz go w <a href="${esc(catalogEditUrl())}" target="_blank" rel="noopener">config/watchlist.json</a> (ID TMDB: <b>${it.id}</b>, pole „${it.kind === 'movie' ? 'movies' : 'tv'}”) — po odświeżeniu danych wróci z datami.</p>` : ''}
       ${it.overview ? `<p class="lead">${esc(it.overview)}</p>` : ''}
       <button class="btn ${on ? 'ghost' : ''}" data-follow="${key}" data-sheet-btn>${on ? 'Obserwujesz — dotknij, by przestać' : 'Obserwuj i dostawaj powiadomienia'}</button>
-      ${list}${pastList}</div></div>`;
+      ${evs.length && !missing ? `<a class="btn ghost" href="${feedUrl(key)}">Dodaj do kalendarza</a>` : ''}
+      ${missing ? '' : list}${pastList}</div></div>`;
   sheet.hidden = false;
   document.body.classList.add('lock');
   requestAnimationFrame(() => { sheet.classList.add('open'); $('.close', sheet)?.focus({ preventScroll: true }); });
@@ -411,6 +441,29 @@ function closeSheet() {
   sheet.classList.remove('open');
   document.body.classList.remove('lock');
   setTimeout(() => { if (!sheet.classList.contains('open')) { sheet.hidden = true; sheet.innerHTML = ''; } }, 260);
+}
+
+/* ---------- kopia obserwowanych ---------- */
+const b64 = {
+  enc: (str) => { let bin = ''; for (const b of new TextEncoder().encode(str)) bin += String.fromCharCode(b); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+  dec: (x) => new TextDecoder().decode(Uint8Array.from(atob(x.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))),
+};
+const exportCode = () => `klaps1:${b64.enc(JSON.stringify(Object.entries(follows).map(([k, f]) => [k, f.title, f.poster || ''])))}`;
+
+function importCode(text) {
+  const m = text.trim().match(/klaps1:([A-Za-z0-9_-]+)/);
+  if (!m) throw new Error('format');
+  const arr = JSON.parse(b64.dec(m[1]));
+  let added = 0;
+  for (const [k, title, poster] of arr) {
+    if (!/^[sm]\d+$/.test(k) || follows[k]) continue;
+    const it = state.byKey.get(k);
+    follows[k] = { kind: k[0] === 'm' ? 'movie' : 'tv', id: Number(k.slice(1)), title: it?.title || String(title || k), poster: it?.poster || poster || null, t: Date.now() };
+    added++;
+  }
+  LS.set('klaps.follows', follows);
+  push.syncTags(Object.keys(follows));
+  return added;
 }
 
 /* ---------- akcje ---------- */
@@ -468,7 +521,7 @@ function go(tab) { location.hash = `#/${tab}`; }
 
 /* ---------- zdarzenia ---------- */
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-open],[data-follow],[data-close],[data-provider],[data-channel],[data-when],[data-mine],[data-go],[data-reset],[data-retry],[data-refresh],[data-theme-set],[data-push],[data-install],[data-kind],[data-fprov],[data-fclear],[data-fsave],[data-view],[data-viewdel]');
+  const t = e.target.closest('[data-open],[data-follow],[data-close],[data-provider],[data-channel],[data-when],[data-mine],[data-go],[data-reset],[data-retry],[data-refresh],[data-theme-set],[data-push],[data-install],[data-mkind],[data-ics-file],[data-copy-watch],[data-export],[data-import-open],[data-import-run],[data-kind],[data-fprov],[data-fclear],[data-fsave],[data-view],[data-viewdel]');
   if (!t) { if (e.target === sheet) history.length > 1 && state.openedInApp ? history.back() : (location.hash = `#/${state.tab}`); return; }
   const d = t.dataset;
   if ('open' in d) { state.openedInApp = true; location.hash = `#/item/${d.open}`; }
@@ -484,6 +537,34 @@ document.addEventListener('click', async (e) => {
   else if ('refresh' in d) { t.textContent = 'Odświeżam…'; await load(true); render(); toast(state.error ? 'Nie udało się odświeżyć' : 'Dane odświeżone'); }
   else if ('themeSet' in d) { applyTheme(d.themeSet); render(); }
   else if ('push' in d) { t.disabled = true; if (d.push === 'on') await push.enable(); else await push.disable(); renderPushSlot(); }
+  else if ('mkind' in d) { state.mkind = d.mkind; render(); }
+  else if ('icsFile' in d) {
+    const items = Object.keys(follows).map((k) => state.byKey.get(k)).filter(Boolean);
+    const from = todayISO();
+    if (!items.some((i) => (i.events || []).some((ev) => ev.date >= from))) { toast('Brak nadchodzących premier obserwowanych'); return; }
+    const ics = buildIcs({ name: 'Klaps — obserwowane', items, from, stamp: new Date().toISOString() });
+    const file = new File([ics], 'klaps-obserwowane.ics', { type: 'text/calendar' });
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (err) { if (err?.name === 'AbortError') return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  else if ('copyWatch' in d) {
+    const ids = (kind) => Object.values(follows).filter((f) => f.kind === kind).map((f) => f.id).sort((a, b) => a - b);
+    const text = `"tv": [${ids('tv').join(', ')}],\n"movies": [${ids('movie').join(', ')}],`;
+    try { await navigator.clipboard.writeText(text); toast('Skopiowano — wklej do watchlist.json'); }
+    catch { prompt('Skopiuj i wklej do watchlist.json', text); }
+  }
+  else if ('export' in d) {
+    const code = exportCode();
+    try { await navigator.clipboard.writeText(code); toast('Kod skopiowany'); }
+    catch { const box = $('#code-box'); box.hidden = false; const ta = $('#code'); ta.value = code; ta.focus(); ta.select(); toast('Skopiuj kod z pola'); }
+  }
+  else if ('importOpen' in d) { const box = $('#code-box'); box.hidden = !box.hidden; if (!box.hidden) $('#code').focus(); }
+  else if ('importRun' in d) {
+    try { const n = importCode($('#code').value); toast(n ? `Dodano ${n} obserwowanych` : 'Nic nowego do dodania'); $('#code').value = ''; render(); }
+    catch { toast('Nieprawidłowy kod'); }
+  }
   else if ('kind' in d) { state.f.kind = d.kind; renderFilters(); renderResults(); }
   else if ('fprov' in d) { const i = state.f.providers.indexOf(d.fprov); if (i >= 0) state.f.providers.splice(i, 1); else state.f.providers.push(d.fprov); renderFilters(); renderResults(); }
   else if ('fclear' in d) { state.f = { kind: 'all', country: 'all', year: 'all', genre: 'all', providers: [] }; renderFilters(); renderResults(); }

@@ -31,5 +31,11 @@
     "Canal+ Online": "Canal+",
     "Canal+ Premium": "Canal+"
   },
-  "notify": { "daysBefore": [0] }
+  "notify": {
+    "daysBefore": [1, 0],
+    "time": "08:00",
+    "dateChanges": true,
+    "newSeasons": true,
+    "weeklyDigest": { "enabled": true, "day": "sunday", "time": "19:00" }
+  }
 }

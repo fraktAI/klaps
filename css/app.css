@@ -247,3 +247,13 @@ body:has(.sheet.open) .toast.show { translate: -50% 0; }
 
 .seg-full { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0 0 14px; }
 .seg-full + .seg-full { margin-top: -4px; }
+
+/* ---------- kopia obserwowanych, atrybucja ---------- */
+#code-box { margin-top: 12px; }
+#code-box textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: 500 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+#code-box textarea:focus { outline: 0; border-color: var(--accent); }
+.tmdb-logo { height: 11px; width: auto; vertical-align: -1px; margin-right: 6px; }
+.tmdb-link { font-weight: 700; }
+
+.sheet-body .btn + .btn { margin-top: 10px; }
+.group a.btn { text-decoration: none; }
