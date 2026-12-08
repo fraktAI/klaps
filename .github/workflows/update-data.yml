@@ -25,6 +25,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Zapamiętaj poprzedni katalog (do wykrywania zmian dat)
+        run: cp data/catalog.json "$RUNNER_TEMP/prev-catalog.json" 2>/dev/null || true
+
       - name: Pobierz dane z TMDB
         run: node scripts/fetch-data.mjs
         env:
@@ -35,6 +38,7 @@ jobs:
         env:
           ONESIGNAL_APP_ID: ${{ secrets.ONESIGNAL_APP_ID }}
           ONESIGNAL_REST_API_KEY: ${{ secrets.ONESIGNAL_REST_API_KEY }}
+          PREV_CATALOG: ${{ runner.temp }}/prev-catalog.json
 
       - name: Zapisz dane w repo
         run: |
@@ -48,6 +52,7 @@ jobs:
           mkdir _site
           cp -r index.html app-config.js manifest.webmanifest sw.js css js icons data _site/
           touch _site/.nojekyll
+          node scripts/make-ics.mjs _site/ics
 
       - uses: actions/upload-pages-artifact@v3
         with:
