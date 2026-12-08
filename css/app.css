@@ -257,3 +257,7 @@ body:has(.sheet.open) .toast.show { translate: -50% 0; }
 
 .sheet-body .btn + .btn { margin-top: 10px; }
 .group a.btn { text-decoration: none; }
+
+.pill-sel { padding-right: 8px; }
+.pill-sel select { border: 0; outline: 0; background: none; color: var(--text); font: 650 14px var(--sans); padding: 0 2px; max-width: 150px; cursor: pointer; }
+.pill-sel select option { color: #111; }

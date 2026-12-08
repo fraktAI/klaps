@@ -44,7 +44,7 @@ const TABS = [
   { id: 'mine', label: 'Moje', icon: 'bookmark' },
   { id: 'settings', label: 'Ustawienia', icon: 'sliders' },
 ];
-const state = { mkind: 'all', when: LS.get('klaps.when', 'upcoming'), channel: LS.get('klaps.channel', 'all'), f: { kind: 'all', country: 'all', year: 'all', genre: 'all', providers: [] }, catalog: null, items: [], byKey: new Map(), tab: 'upcoming', provider: 'all', mine: false, q: '', error: false, openedInApp: false, rendered: false };
+const state = { country: LS.get('klaps.country', 'all'), mkind: 'all', when: LS.get('klaps.when', 'upcoming'), channel: LS.get('klaps.channel', 'all'), f: { kind: 'all', country: 'all', year: 'all', genre: 'all', providers: [] }, catalog: null, items: [], byKey: new Map(), tab: 'upcoming', provider: 'all', mine: false, q: '', error: false, openedInApp: false, rendered: false };
 let follows = LS.get('klaps.follows', {});
 const isCinema = (ev) => ev.type === 'kino';
 const CHANNELS = [['all', 'Wszystko'], ['vod', 'VOD'], ['kino', 'Kino']];
@@ -170,6 +170,8 @@ function viewUpcoming() {
   const past = state.when === 'past';
   let rows = allRows(past);
   if (state.mine) rows = rows.filter((r) => isFollowed(r.it.key));
+  const countryOpts = (() => { const m = new Map(); for (const r of rows) for (const c of r.it.countries || []) m.set(c, (m.get(c) || 0) + 1); const rest = [...m.entries()].filter(([c]) => c !== 'PL').sort((a, b) => b[1] - a[1]).slice(0, 14).map(([c]) => c); return [...(m.has('PL') ? ['PL'] : []), ...rest]; })();
+  if (state.country !== 'all') rows = rows.filter((r) => r.it.countries?.includes(state.country));
   if (state.channel === 'kino') rows = rows.filter((r) => isCinema(r.ev));
   else if (state.channel === 'vod') rows = rows.filter((r) => !isCinema(r.ev));
   if (state.provider !== 'all' && state.channel !== 'kino') rows = rows.filter((r) => r.it.providers?.includes(state.provider));
@@ -180,7 +182,9 @@ function viewUpcoming() {
     <div class="seg seg-full" role="group" aria-label="Kiedy">${[['upcoming', 'Nadchodzące'], ['past', 'Już po premierze']].map(([id, l]) => `<button data-when="${id}" aria-pressed="${state.when === id}">${l}</button>`).join('')}</div>
     <div class="seg seg-full" role="group" aria-label="Gdzie premiera">${CHANNELS.map(([id, l]) => `<button data-channel="${id}" aria-pressed="${state.channel === id}">${l}</button>`).join('')}</div>
     <div class="filters" role="group" aria-label="Filtry">
-      <button class="pill" data-mine aria-pressed="${state.mine}">Tylko obserwowane</button>${state.channel === 'kino' ? '' : `<span class="pill-sep"></span>
+      <button class="pill" data-mine aria-pressed="${state.mine}">Tylko obserwowane</button>
+      <button class="pill" data-pl aria-pressed="${state.country === 'PL'}">Tylko polskie</button>
+      <label class="pill pill-sel">Kraj <select data-ucountry aria-label="Kraj produkcji"><option value="all">Wszystkie</option>${[...new Set([...countryOpts, ...(state.country !== 'all' ? [state.country] : [])])].map((c) => `<option value="${esc(c)}" ${state.country === c ? 'selected' : ''}>${esc(countryName(c))}</option>`).join('')}</select></label>${state.channel === 'kino' ? '' : `<span class="pill-sep"></span>
       <button class="pill" data-provider="all" aria-pressed="${state.provider === 'all'}">Wszystkie serwisy</button>${pills}`}
     </div>`;
 
@@ -521,7 +525,7 @@ function go(tab) { location.hash = `#/${tab}`; }
 
 /* ---------- zdarzenia ---------- */
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('[data-open],[data-follow],[data-close],[data-provider],[data-channel],[data-when],[data-mine],[data-go],[data-reset],[data-retry],[data-refresh],[data-theme-set],[data-push],[data-install],[data-mkind],[data-ics-file],[data-copy-watch],[data-export],[data-import-open],[data-import-run],[data-kind],[data-fprov],[data-fclear],[data-fsave],[data-view],[data-viewdel]');
+  const t = e.target.closest('[data-open],[data-follow],[data-close],[data-provider],[data-pl],[data-channel],[data-when],[data-mine],[data-go],[data-reset],[data-retry],[data-refresh],[data-theme-set],[data-push],[data-install],[data-mkind],[data-ics-file],[data-copy-watch],[data-export],[data-import-open],[data-import-run],[data-kind],[data-fprov],[data-fclear],[data-fsave],[data-view],[data-viewdel]');
   if (!t) { if (e.target === sheet) history.length > 1 && state.openedInApp ? history.back() : (location.hash = `#/${state.tab}`); return; }
   const d = t.dataset;
   if ('open' in d) { state.openedInApp = true; location.hash = `#/item/${d.open}`; }
@@ -529,10 +533,11 @@ document.addEventListener('click', async (e) => {
   else if ('close' in d) { state.openedInApp ? history.back() : (location.hash = `#/${state.tab}`); }
   else if ('provider' in d) { state.provider = d.provider; render(); }
   else if ('when' in d) { state.when = d.when; LS.set('klaps.when', d.when); render(); }
+  else if ('pl' in d) { state.country = state.country === 'PL' ? 'all' : 'PL'; LS.set('klaps.country', state.country); render(); }
   else if ('channel' in d) { state.channel = d.channel; LS.set('klaps.channel', d.channel); render(); }
   else if ('mine' in d) { state.mine = !state.mine; render(); }
   else if ('go' in d) go(d.go);
-  else if ('reset' in d) { state.provider = 'all'; state.mine = false; state.channel = 'all'; LS.set('klaps.channel', 'all'); render(); }
+  else if ('reset' in d) { state.provider = 'all'; state.mine = false; state.channel = 'all'; state.country = 'all'; LS.set('klaps.channel', 'all'); LS.set('klaps.country', 'all'); render(); }
   else if ('retry' in d) { $('#view').innerHTML = skeleton(); await load(true); render(); }
   else if ('refresh' in d) { t.textContent = 'Odświeżam…'; await load(true); render(); toast(state.error ? 'Nie udało się odświeżyć' : 'Dane odświeżone'); }
   else if ('themeSet' in d) { applyTheme(d.themeSet); render(); }
@@ -581,6 +586,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'q') { state.q = e.target.value; renderResults(); }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.dataset?.ucountry !== undefined) { state.country = e.target.value; LS.set('klaps.country', state.country); render(); return; }
   const k = e.target.dataset?.fsel;
   if (k) { state.f[k] = e.target.value; renderFilters(); renderResults(); }
 });
