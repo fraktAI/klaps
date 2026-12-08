@@ -5,11 +5,11 @@ try {
   // offline podczas instalacji — aplikacja działa dalej, push dołączy przy kolejnej aktualizacji
 }
 
-const VERSION = 'klaps-v2';
+const VERSION = 'klaps-v3';
 const IMG_CACHE = 'klaps-img-v1';
 const SHELL = [
   './', 'index.html', 'app-config.js', 'manifest.webmanifest',
-  'css/app.css', 'js/app.js', 'js/push.js', 'js/util.js',
+  'css/app.css', 'js/app.js', 'js/push.js', 'js/util.js', 'js/ics.js',
   'icons/icon.svg', 'icons/icon-192.png',
 ];
 

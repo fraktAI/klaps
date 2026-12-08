@@ -1,0 +1,41 @@
+{
+  "region": "PL",
+  "sinceDate": "2026-01-01",
+  "windowDays": 180,
+  "maxItems": 2500,
+  "tvShare": 0.7,
+  "concurrency": 6,
+  "maxPastEvents": 60,
+  "maxUpcomingEvents": 40,
+  "withoutGenres": "10763,10767",
+  "withoutGenresNote": "10763 = Wiadomości, 10767 = Talk-show. Dopisz 10766 (Soap), jeśli nie chcesz seriali codziennych typu telenowela.",
+  "pages": {
+    "polishTvNew": 15,
+    "polishTvAiring": 30,
+    "polishTv": 15,
+    "providersTvAiring": 10,
+    "providersTv": 10,
+    "moviesPolish": 25,
+    "moviesPolishCountry": 15,
+    "moviesPremieres": 10
+  },
+  "providerIds": [8, 119, 337, 350, 381, 1773, 1899],
+  "providerIdsNote": "Sprawdź aktualne ID poleceniem: npm run providers (8=Netflix, 119=Prime Video, 337=Disney+, 350=Apple TV+, 381=Canal+, 1773=SkyShowtime, 1899=Max/HBO Max). Dodaj Player, Polsat Box Go itd. po sprawdzeniu ID.",
+  "providerAliases": {
+    "Max": "HBO Max",
+    "Max Amazon Channel": "HBO Max",
+    "Disney Plus": "Disney+",
+    "Amazon Prime Video": "Prime Video",
+    "Apple TV Plus": "Apple TV+",
+    "Apple TV": "Apple TV+",
+    "Canal+ Online": "Canal+",
+    "Canal+ Premium": "Canal+"
+  },
+  "notify": {
+    "daysBefore": [1, 0],
+    "time": "08:00",
+    "dateChanges": true,
+    "newSeasons": true,
+    "weeklyDigest": { "enabled": true, "day": "sunday", "time": "19:00" }
+  }
+}

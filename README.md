@@ -23,6 +23,18 @@ PWA hostowana na GitHub Pages. Dane z TMDB (aktualizowane raz dziennie przez Git
 
 Na liście premier przełącznik „Wszystko / VOD / Kino” (zapamiętywany w telefonie). VOD obejmuje odcinki seriali i cyfrowe premiery filmów, Kino — premiery kinowe w Polsce. Wybór „Kino” ukrywa filtry serwisów.
 
+## Powiadomienia (`notify` w `config/settings.json`)
+
+- `daysBefore`: `[1, 0]` = dzień wcześniej i w dniu premiery, `time` = godzina wysyłki (czas polski).
+- `dateChanges` / `newSeasons`: powiadomienie o przesunięciu daty odcinka i o zapowiedzi nowego sezonu lub filmu (porównanie z katalogiem z poprzedniego biegu).
+- `weeklyDigest`: podsumowanie tygodnia w wybrany dzień (`sunday`, `monday`…) dla tytułów z `watchlist.json`.
+- Przypomnienia są zaplanowane w OneSignal na zadaną godzinę (`send_after`). Jeśli bieg Action odbędzie się dużo po tej godzinie, przypomnienie jest pomijane, żeby nie budzić w środku nocy.
+- Dzień wcześniej i w dniu premiery to osobne powiadomienia; zmiana daty zwykle wychodzi od razu w ciągu dnia.
+
+## Kalendarz (.ics)
+
+Action generuje kalendarze do subskrypcji (`webcal://…/ics/…`): osobny dla każdego tytułu (przycisk „Dodaj do kalendarza” w szczegółach), `moje.ics` (tytuły z `config/watchlist.json`) i `polskie.ics`. W Ustawieniach są też: jednorazowy plik `.ics` z obserwowanych i „Skopiuj do watchlist” (ID do wklejenia w `watchlist.json`).
+
 ## Wyszukiwanie
 
 Zakładka „Szukaj” ma filtry: rodzaj (filmy/seriale), kraj produkcji, rok, gatunek i serwisy (kilka naraz), połączone z wyszukiwaniem po tytule. Kombinację można zapisać jako widok (np. „Seriale, Polska, 2026, HBO Max + SkyShowtime”). Rok dla serialu to rok pierwszej premiery.
